@@ -315,9 +315,12 @@
             <div style="text-align: left; margin-bottom: 5px; opacity: 0.7; font-size: 13px;">Ставка игры:</div>
             <div class="bet-selector">
                 <div class="bet-option selected" onclick="selectBet(100)">100</div>
+                <div class="bet-option" onclick="selectBet(250)">250</div>
                 <div class="bet-option" onclick="selectBet(500)">500</div>
                 <div class="bet-option" onclick="selectBet(1000)">1K</div>
+                <div class="bet-option" onclick="selectBet(2500)">2.5K</div>
                 <div class="bet-option" onclick="selectBet(5000)">5K</div>
+                <div class="bet-option" onclick="selectBet(10000)">10K</div>
             </div>
 
             <button class="invite-btn" id="createInviteBtn"><span class="btn-icon">📩</span> Пригласить друга</button>
@@ -1069,9 +1072,14 @@
                 let wi=0,bi=0,wrr=0,brr=0;
                 
                 // 10% COMMISSION LOGIC
-                // Winner gets Bet + (Bet * 0.8) = 1.8 * Bet.
                 const pot = d.bet * 2;
                 const winPayout = Math.floor(pot * 0.9);
+
+                // DYNAMIC RATING LOGIC
+                // Base 25 points + 1 point for every 250 coins in the bet
+                // Example: Bet 1000 => 25 + 4 = 29 points
+                // Example: Bet 10000 => 25 + 40 = 65 points
+                const ratingChange = 25 + Math.floor(d.bet / 250);
                 
                 if(w==='draw') { 
                     wi=d.bet; bi=d.bet; // Refund full
@@ -1080,12 +1088,12 @@
                     t.update(br, { balance: firebase.firestore.FieldValue.increment(bi), draws: firebase.firestore.FieldValue.increment(1) });
                 } else if(w===d.white) { 
                     wi=winPayout; 
-                    wrr=25; brr=-25;
+                    wrr=ratingChange; brr=-ratingChange;
                     t.update(wr, { balance: firebase.firestore.FieldValue.increment(wi), rating: firebase.firestore.FieldValue.increment(wrr), wins: firebase.firestore.FieldValue.increment(1) });
                     t.update(br, { rating: firebase.firestore.FieldValue.increment(brr), losses: firebase.firestore.FieldValue.increment(1) });
                 } else { 
                     bi=winPayout; 
-                    brr=25; wrr=-25; 
+                    brr=ratingChange; wrr=-ratingChange; 
                     t.update(wr, { rating: firebase.firestore.FieldValue.increment(wrr), losses: firebase.firestore.FieldValue.increment(1) });
                     t.update(br, { balance: firebase.firestore.FieldValue.increment(bi), rating: firebase.firestore.FieldValue.increment(brr), wins: firebase.firestore.FieldValue.increment(1) });
                 } 
@@ -1142,7 +1150,56 @@
         $('#leaveBtn').click(()=>{confirmAction("Сдаться?",()=>{if(unsubscribeGame)unsubscribeGame(); showScreen('menuScreen');})});
         
         function showBotMenu(){showScreen('botMenuScreen');}
-        async function buyCurrency(a,s){confirmAction(`Купить ${a} за ${s}⭐️?`, async()=>{tg.MainButton.setText(`PAY ${s} STARS`); tg.MainButton.show(); setTimeout(async()=>{await db.collection('artifacts').doc(appId).collection('users').doc(currentUser.uid).update({balance:firebase.firestore.FieldValue.increment(a)}); tg.MainButton.hide(); showNotification("Успешно"); showScreen('menuScreen');},1000);});}
+        async function buyCurrency(a,s){
+            confirmAction(`Купить ${a} за ${s}⭐️?`, async()=>{
+                tg.MainButton.setText(`ОПЛАТИТЬ ${s} ⭐️`);
+                tg.MainButton.show();
+                tg.MainButton.showProgress();
+
+                // --- НАЧАЛО БЛОКА РЕАЛЬНОЙ ОПЛАТЫ (При наличии бэкенда) ---
+                /*
+                try {
+                    // 1. Получаем ссылку на инвойс от вашего бота
+                    // const res = await fetch('https://your-bot-backend.com/create-invoice', { 
+                    //     method: 'POST', body: JSON.stringify({ stars: s, userId: currentUser.uid }) 
+                    // });
+                    // const { invoiceLink } = await res.json();
+
+                    // 2. Открываем окно оплаты
+                    // tg.openInvoice(invoiceLink, (status) => {
+                    //     if (status === 'paid') {
+                    //         // Оплата прошла. Бэкенд должен обработать вебхук и начислить монеты.
+                    //         tg.MainButton.hide();
+                    //         showNotification("Оплата успешна!");
+                    //     } else {
+                    //         tg.MainButton.hide();
+                    //         showNotification("Отмена");
+                    //     }
+                    // });
+                    // return; // Прерываем эмуляцию
+                } catch(e) { 
+                    console.error(e);
+                    tg.MainButton.hide();
+                    showNotification("Ошибка сервера");
+                }
+                */
+                // --- КОНЕЦ БЛОКА РЕАЛЬНОЙ ОПЛАТЫ ---
+
+                // ЭМУЛЯЦИЯ (ДЛЯ ТЕСТА В ПРЕВЬЮ)
+                setTimeout(async()=>{
+                    await db.collection('artifacts').doc(appId).collection('users').doc(currentUser.uid).update({
+                        balance: firebase.firestore.FieldValue.increment(a)
+                    });
+                    // Обновляем публичную статистику
+                    updatePublicStats(currentUser.uid, { balance: firebase.firestore.FieldValue.increment(a) });
+
+                    tg.MainButton.hideProgress();
+                    tg.MainButton.hide(); 
+                    showNotification("Успешно"); 
+                    showScreen('menuScreen');
+                }, 1500);
+            });
+        }
     </script>
 </body>
 </html>
